@@ -190,7 +190,9 @@ macro_rules! impl_p_for_unsigned {
       impl Parseable for $i {
         fn parse(v: Value) -> Result<Self, crate::error::CastError> {
           match v {
-            Value::UnsignedIntegerNumber(n) => Ok(n as $i),
+            Value::UnsignedIntegerNumber(n) => {
+              <$i>::try_from(n).map_err(|_| crate::error::CastError::IncompatibleType)
+            },
             _ => Err(crate::error::CastError::IncompatibleType),
           }
         }
@@ -207,7 +209,9 @@ macro_rules! impl_p_for_signed {
       impl Parseable for $i {
         fn parse(v: Value) -> Result<Self, crate::error::CastError> {
           match v {
-            Value::SignedIntegerNumber(n) => Ok(n as $i),
+            Value::SignedIntegerNumber(n) => {
+              <$i>::try_from(n).map_err(|_| crate::error::CastError::IncompatibleType)
+            },
             _ => Err(crate::error::CastError::IncompatibleType),
           }
         }
@@ -347,11 +351,15 @@ macro_rules! impl_g_for_unsigned {
     $(
       impl Generable for $i {
         fn generate(self) -> Value {
-          Value::UnsignedIntegerNumber(self as u32)
+          Value::UnsignedIntegerNumber(
+            u32::try_from(self).expect("unsigned integer does not fit into Marquage's u32"),
+          )
         }
 
         fn generate_ref(&self) -> Value {
-          Value::UnsignedIntegerNumber(*self as u32)
+          Value::UnsignedIntegerNumber(
+            u32::try_from(*self).expect("unsigned integer does not fit into Marquage's u32"),
+          )
         }
       }
     )*
@@ -364,11 +372,15 @@ macro_rules! impl_g_for_signed {
     $(
       impl Generable for $i {
         fn generate(self) -> Value {
-          Value::SignedIntegerNumber(self as i32)
+          Value::SignedIntegerNumber(
+            i32::try_from(self).expect("signed integer does not fit into Marquage's i32"),
+          )
         }
 
         fn generate_ref(&self) -> Value {
-          Value::SignedIntegerNumber(*self as i32)
+          Value::SignedIntegerNumber(
+            i32::try_from(*self).expect("signed integer does not fit into Marquage's i32"),
+          )
         }
       }
     )*

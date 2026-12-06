@@ -1,0 +1,362 @@
+(* ===========================================================================
+   Marquage -- Formal Grammar
+   Version: 0.1.1
+   Notation: ISO/IEC 14977 EBNF
+
+   This file describes the syntax accepted by `marquage_lib`, and is derived
+   from the current implementation:
+
+     marquage_lib/src/parse/lexer.rs
+     marquage_lib/src/parse/parser.rs
+     marquage_lib/src/data/value.rs
+
+   HOW TO READ THIS FILE
+   ---------------------
+   * Whitespace (space, tab, line break) and comments are consumed by the
+     lexer and never reach the parser, so spacing is NOT written explicitly
+     in the syntactic productions. They may appear between any two tokens,
+     except where section 5 (same-line constraints) forbids a line break.
+   * `? ... ?` is an EBNF special sequence: a character class or condition
+     described in prose.
+   * `(* ... *)` comments are normative: they carry rules that productions
+     alone cannot express (maximal-munch rules, line sensitivity, etc.).
+   * Meta-identifiers use kebab-case. Terminal symbols are always quoted.
+   =========================================================================== *)
+
+
+(* ===========================================================================
+   1. LEXICAL GRAMMAR
+   =========================================================================== *)
+
+(* --- 1.1 Characters and trivia ------------------------------------------- *)
+
+newline         = cr , [ lf ] | lf ;
+cr              = ? U+000D CARRIAGE RETURN ? ;
+lf              = ? U+000A LINE FEED ? ;
+space           = ? U+0020 SPACE ? ;
+tab             = ? U+0009 CHARACTER TABULATION ? ;
+
+whitespace      = space | tab | newline ;
+
+comment         = "#" , { comment-char } ;
+comment-char    = ? any character except CR and LF ? ;
+
+(* A comment starts at '#' and runs up to, but not including, the next line
+   break (CR, LF or CR LF), or up to the end of input. The line break itself is
+   not part of the comment. Comments are lexed away: they never appear in the
+   token stream. Because a comment swallows the rest of its line, it cannot be
+   followed by another token on that same line. *)
+
+
+(* --- 1.2 Terminal tokens ------------------------------------------------- *)
+
+(* The productions below overlap on purpose: 'true' is both a keyword and a
+   raw string, '1abc' both a numeric prefix and a raw string. Section 3 gives
+   the precedence (maximal munch) rules that decide which token wins. *)
+
+punctuation     = "{" | "}" | "[" | "]" | "(" | ")" | ";" | "," | "=" ;
+
+void            = "void" ;
+boolean         = "true" | "false" ;
+
+number          = unsigned-integer | signed-integer | float ;
+unsigned-integer = digit , { digit } ;
+signed-integer  = "-" , digit , { digit } ;
+float           = [ "-" ] , digit , { digit } , "." , digit , { digit } ;
+digit           = "0" | "1" | "2" | "3" | "4" | "5"
+                | "6" | "7" | "8" | "9" ;
+
+string          = raw-string | quoted-string ;
+
+quoted-string   = '"' , { string-char | escape } , '"' ;
+string-char     = ? any character except '"', '\', CR and LF ? ;
+escape          = '\' , ( "n" | "r" | "t" ) ;
+
+raw-string      = raw-char , { raw-char } ;
+raw-char        = ? any character except SPACE, TAB, CR, LF, "#", ";", ",",
+                    "]", "}", ")", "=", "[", "{", "(", and '"' ? ;
+
+(* A raw string is an unquoted, single-line string. It starts with any
+   character that does not begin another token (see 3.2), and is terminated by
+   one of: space, tab, CR, LF, '#', ';', ',', ']', '}', ')', '=' or the end of
+   input. The characters '[', '{', '(', '"' are forbidden INSIDE a raw string
+   and raise a lexical error. Consequently ')', ']', '}', '=', ';' and ','
+   can never appear in a raw string, and neither can whitespace. *)
+
+token-boundary  = space | tab | cr | lf | "#" | ";" | "," | "]" | "}"
+                | ")" | "=" | end-of-input ;
+
+end-of-input    = ? end of the input stream (Lexer emits Literal::End) ? ;
+
+
+(* ===========================================================================
+   2. SYNTACTIC GRAMMAR
+   =========================================================================== *)
+
+(* The top level is an OBJECT BODY without braces: a Marquage document is a
+   sequence of key-value entries, not a bare value. A top-level '{' is a
+   syntax error (it is not a valid key). *)
+
+document        = object-body , end-of-input ;
+object-body     = { entry } ;
+
+entry           = key , "=" , value-part ;
+value-part      = scalar , ";"          (* scalar needs a trailing ';'     *)
+                | array , ";"           (* ';' must follow the closing ']' *)
+                | object ;              (* no ';' after '}'                *)
+
+key             = string ;
+scalar          = void | boolean | number | string ;
+value           = scalar | array | object ;
+
+object          = "{" , { entry } , "}" ;
+array           = "[" , [ element , { "," , element } , [ "," ] ] , "]" ;
+element         = value ;
+
+(* An empty object '{}' and an empty array '[]' are valid. A trailing comma
+   is allowed in an array: '[1, 2,]'. Commas are not used between entries. *)
+
+
+(* ===========================================================================
+   3. LEXICAL DISAMBIGUATION (maximal munch)
+   =========================================================================== *)
+
+(* 3.1 Trivia
+   Whitespace and comments are skipped before every token. A CRLF pair is
+   consumed as one line break; a lone CR and a lone LF are line breaks too, so
+   files with any of the three common line-ending styles keep correct line
+   numbers and comments never swallow the following line. *)
+
+(* 3.2 Token start characters
+   Let c be the first character of a token (after skipping trivia):
+
+     '{' '}' '[' ']' '(' ')' ';' ',' '='  -> that punctuation token
+     '-'                                  -> a number, possibly signed (3.4)
+     '0'..'9'                             -> a number (3.4)
+     '"'                                  -> a quoted string (3.5)
+     '#'                                  -> a comment (3.1)
+     'v'                                  -> try keyword 'void' (3.6)
+     't'                                  -> try keyword 'true' (3.6)
+     'f'                                  -> try keyword 'false' (3.6)
+     anything else                        -> a raw string (3.7) *)
+
+(* 3.3 End of input
+   When no token can be scanned, the lexer emits the End token instead of
+   raising an error. *)
+
+(* 3.4 Numbers
+   A number is scanned from '-' or a digit while characters are digits. A '.'
+   belongs to the number only when digits exist on BOTH sides of it; otherwise
+   the whole lexeme is re-scanned as a raw string:
+
+       1abc        -> raw string "1abc"
+       1.          -> raw string "1."
+       .5          -> raw string ".5"
+       -.5         -> raw string "-.5"
+       1.2.3       -> raw string "1.2.3"
+       -abc        -> raw string "-abc"
+
+   A sign must be followed by digits: a lone '-' immediately followed by a
+   token boundary (or by the end of input) is an invalid number and is
+   reported as a lexical error. A number is terminated only by a token
+   boundary (1.2). A '[', '{', '(' or '"' immediately after a numeric prefix
+   is a lexical error ("unexpected literal").
+
+   Classification:
+       digits              -> UnsignedIntegerNumber (u32)
+       '-' digits          -> SignedIntegerNumber   (i32)
+       digits '.' digits   -> FloatNumber            (f32)
+       '-' digits '.' digits -> FloatNumber          (f32)
+
+   The value must fit the listed Rust type. A literal that overflows u32, i32
+   or f32 is reported as a lexical error ("invalid number"), never silently
+   wrapped or truncated. There is no exponent, no leading '+', no digit
+   separator and no leading-dot form. Leading zeros are allowed
+   ('007' == 7). *)
+
+(* 3.5 Quoted strings
+   A quoted string may not contain a raw CR or LF: a line break inside the
+   quotes is an error. The only escape sequences are \n, \r and \t; any other
+   backslash escape is an error, and so is an unterminated quoted string.
+   There is no way to escape a '"' or a '\', so a quoted string cannot contain
+   either of those characters. *)
+
+(* 3.6 Keywords
+   'void', 'true' and 'false' are keywords only when the character following
+   the word is a token boundary (1.2). Otherwise the remainder is re-scanned
+   as a raw string: 'truefoo' and 'true.x' are raw strings, and 'true[' is a
+   lexical error because '[' may not appear in a raw string. *)
+
+(* 3.7 Raw strings
+   A raw string is scanned up to the first token boundary. It may start with
+   any character that does not begin another token (3.2), e.g. 'foo-bar',
+   '@name', '+1', '.5', 'a/b'. A raw string always occupies exactly one line. *)
+
+(* 3.8 Reserved punctuation
+   '(' and ')' are recognized by the lexer but are accepted by no production
+   of section 2, so they are reserved: they always cause a parser error
+   ("expect a key" / "expect a value"). '@' is an ordinary raw-string
+   character; function-call syntax is not part of the language. *)
+
+(* 3.9 Tabs
+   A TAB is a token boundary and behaves exactly like a space: it separates
+   tokens, terminates raw strings, numbers and keywords, and is skipped as
+   whitespace. 'a<TAB>= 1;' has the key "a" and 'a = true<TAB>;' is the
+   boolean true. *)
+
+
+(* ===========================================================================
+   4. VALUE MAPPING (syntax to data model)
+   =========================================================================== *)
+
+(*      source form                 ->  Value variant
+        void                        ->  Void
+        raw string                  ->  RawString
+        "..."                       ->  QuotedString
+        true / false                ->  Boolean
+        1     (digits)              ->  UnsignedIntegerNumber(u32)
+        -1    ('-' digits)          ->  SignedIntegerNumber(i32)
+        0.1   (with '.')            ->  FloatNumber(f32)
+        { ... }                     ->  Object(Map)
+        [ ... ]                     ->  Array(Vec<Value>)                          *)
+
+
+(* ===========================================================================
+   5. SAME-LINE CONSTRAINTS
+   =========================================================================== *)
+
+(* Newlines are ordinary trivia, but the parser additionally requires that
+   certain tokens of one entry share a physical line. "Same line" is decided
+   by comparing the line on which each token ENDS.
+
+   C1  The '=' token must end on the same line as the key.
+   C2  A scalar value must end on the same line as the '='.
+   C3  The ';' terminating a scalar must end on the same line as the scalar.
+   C4  The ';' terminating an array must end on the same line as the closing
+       ']' (the array itself may span several lines).
+   C5  An object value needs no ';', therefore C3/C4 do not apply to it. The
+       '{' of an object or the '[' of an array may start on a line after the
+       '='.
+   C6  A ';' written after an object value's '}' is an error: an object entry
+       is never terminated by a semicolon. Inside an object, every scalar or
+       array entry still needs its own ';' (including the last one before the
+       closing '}').
+   C7  Comments never relax these rules: a comment ends at the line's end, so
+       a comment placed before a value or a ';' pushes that token onto the
+       next line and the constraint fails.
+   C8  A key must lex as a raw string or a quoted string. Keywords, numbers
+       and punctuation can therefore never be keys: `true = 1;` and `1 = 2;`
+       are errors. Quote them if needed: `"true" = 1;`. *)
+
+(* Consequences worth spelling out:
+
+       a = 1          -- error: ';' missing
+       a =            -- error: value is not on the '=' line (C2)
+         1;
+       a
+       = 1;           -- error: '=' is not on the key's line (C1)
+       a = { b = 1 }  -- error: ';' missing after b = 1 (C6)
+       a = {};        -- error: ';' is not allowed after an object (C6)
+       a = [
+            1,
+          ];           -- valid
+       a = [
+         1 ]            -- error: ';' missing after ']' (C4)
+       a = [1]
+       ;                -- error: ';' is not on the ']' line (C4)
+                                                                              *)
+
+
+(* ===========================================================================
+   6. STATIC SEMANTICS (not expressible in EBNF)
+   =========================================================================== *)
+
+(* 6.1 Duplicate keys
+   A key may be defined more than once. In that case its values are collected
+   into one array, in definition order:
+
+       tag = "rust";
+       tag = "marquage";      -- parses as tag = ["rust", "marquage"]
+
+   An array written by the user is never flattened, so the resulting array's
+   length always equals the number of definitions of the key:
+
+       pair = [1, 2];
+       pair = [3, 4];         -- parses as pair = [[1, 2], [3, 4]]
+
+   A key defined once keeps its own value and is not wrapped in an array. *)
+
+(* 6.2 Derived decoding
+   Mapping a Value onto Rust types (`#[derive(Parse)]`), missing keys, unknown
+   keys, default values, `Option<T>`, `Vec<T>` promotion and enum variants are
+   semantically defined by `marquage_derive` and impose no additional syntax. *)
+
+(* 6.3 Nesting depth
+   Objects and arrays may be nested at most 256 levels deep. A deeper document
+   is rejected with `NestingTooDeep` instead of exhausting the stack. *)
+
+
+(* ===========================================================================
+   7. EXAMPLES
+   =========================================================================== *)
+
+(* 7.1 Valid document *)
+
+(*
+   # A comment.
+   name = "Alice";
+   age = 20;
+   height = 1.75;
+   married = false;
+   note = void;
+   nickname = alice;                 # raw string, no quotes needed
+
+   address = {                       # object value: no ';' after '}'
+     city = "Paris";
+     zip = 75001;
+   }
+
+   tags = ["rust", "marquage", ];    # trailing comma is allowed
+   matrix = [
+     [1, 2],
+     [3, 4],
+   ];
+   entries = [
+     {
+       id = 1;
+     },
+     {
+       id = 2;
+     },
+   ];
+*)
+
+(* 7.2 Invalid fragments *)
+
+(*
+   a = 1                 -- missing ';'
+   { a = 1; }            -- top level must not be braced
+   a = {};               -- ';' after an object
+   a = [1 2];            -- missing ',' between elements
+   a = [1; 2];           -- ';' is not a separator inside an array
+   a = (1);              -- '(' and ')' are reserved
+   a = 1[;               -- '[' is forbidden after a number
+   a = "line
+   break";               -- raw newline inside a quoted string
+   a = "bad\q";          -- undefined escape
+   a = -;                -- error: a sign must be followed by digits
+   a = 4294967296;       -- error: the number does not fit u32
+*)
+
+(* 7.3 Lexical look-alikes that are valid *)
+
+(*
+   a = 1abc;             -- raw string "1abc", not a number
+   a = 1.;               -- raw string "1."
+   a = .5;               -- raw string ".5"
+   a = -.5;              -- raw string "-.5"
+   a = +1;               -- raw string "+1"
+   a = truefoo;          -- raw string, not the boolean 'true'
+   a = @name;            -- raw string, '@' has no special meaning
+   a = foo-bar;          -- raw string, '-' inside a word is ordinary
+*)

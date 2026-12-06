@@ -5,7 +5,9 @@ macro_rules! impl_from_for_unsigned {
       $(
         impl From<$ty> for Value {
           fn from(value: $ty) -> Self{
-            Value::UnsignedIntegerNumber(value as u32)
+            Value::UnsignedIntegerNumber(
+              u32::try_from(value).expect("unsigned integer does not fit into Marquage's u32"),
+            )
           }
         }
       )*
@@ -17,7 +19,9 @@ macro_rules! impl_from_for_signed {
       $(
         impl From<$ty> for Value {
           fn from(value: $ty) -> Self{
-            Value::SignedIntegerNumber(value as i32)
+            Value::SignedIntegerNumber(
+              i32::try_from(value).expect("signed integer does not fit into Marquage's i32"),
+            )
           }
         }
       )*

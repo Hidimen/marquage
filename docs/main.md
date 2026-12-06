@@ -125,3 +125,26 @@ married = false;
 println!("{:?}", from_str::<Person>(data).unwrap());
 
 ```
+
+## Error reporting
+`Error::report` renders a parse error against the source it came from, in a
+`rustc`-like format: the message, the position and the offending line with a
+caret under the token.
+```rust
+use marquage::{data::Value, from_str};
+
+let data = "age = ;";
+if let Err(error) = from_str::<Value>(data) {
+  eprint!("{}", error.report(data));
+}
+```
+prints:
+```text
+error: expect a value, but found ;
+ --> 1:7
+  |
+1 | age = ;
+  |       ^ expected a value
+```
+Errors that carry no source range (type casting, I/O, invalid UTF-8) are
+rendered as a single `error:` line.

@@ -24,7 +24,7 @@ impl Map {
   /// # Panics
   /// Panic if n is zero.
   pub fn with_capacity(n: usize) -> Self {
-    assert!(n == 0, "n cannot be zero");
+    assert!(n != 0, "n cannot be zero");
     Self { inner: indexmap::IndexMap::with_capacity(n) }
   }
 

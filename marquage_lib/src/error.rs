@@ -50,6 +50,39 @@ impl Display for Error {
 
 impl std::error::Error for Error {}
 
+impl Error {
+  /// Render this error against `source`, the text it was parsed from, in a
+  /// `rustc`-like format with a snippet and a caret under the offending token.
+  ///
+  /// ```text
+  /// error: expect a value, but found ;
+  ///  --> 1:5
+  ///   |
+  /// 1 | a = ;
+  ///   |     ^ expected a value
+  /// ```
+  ///
+  /// Errors that do not carry a source range (type casting, I/O, invalid UTF-8)
+  /// are rendered as a single `error:` line.
+  ///
+  /// # Example
+  /// ```rust
+  /// use marquage_lib::from_str;
+  ///
+  /// let source = "age = ;";
+  /// match from_str::<marquage_lib::data::Value>(source) {
+  ///   Ok(_) => unreachable!(),
+  ///   Err(error) => print!("{}", error.report(source)),
+  /// }
+  /// ```
+  pub fn report(&self, source: &str) -> String {
+    match self {
+      Self::Parse(error) => error.report(source),
+      other => format!("error: {other}\n"),
+    }
+  }
+}
+
 impl From<CastError> for Error {
   fn from(value: CastError) -> Self {
     Self::Cast(value)

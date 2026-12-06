@@ -25,58 +25,100 @@ impl<'lex> Lexer<'lex> {
   /// # Errors
   /// [LexerError] will be returned if encounter an error when lexing.
   pub fn lex(&mut self) -> Result<Token, LexerError> {
-    if let Some((s, offset)) = self.skipping_advance() {
+    // A loop instead of recursion: a file made of only comment lines would
+    // otherwise recurse once per line and overflow the stack.
+    loop {
+      let Some((s, offset)) = self.skipping_advance() else {
+        return Ok(Self::create_token(Literal::End, self.pos, self.pos, (0, 0)));
+      };
       let legacy_pos = self.pos.add_column_by(1);
       let current_pos = self.pos;
       match s {
         "{" => {
-          Ok(Self::create_token(Literal::OpenBrace, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::OpenBrace,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
         "}" => {
-          Ok(Self::create_token(Literal::CloseBrace, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::CloseBrace,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
-        "[" => Ok(Self::create_token(
-          Literal::OpenBracket,
-          legacy_pos,
-          current_pos,
-          (offset, offset + 1),
-        )),
-        "]" => Ok(Self::create_token(
-          Literal::CloseBracket,
-          legacy_pos,
-          current_pos,
-          (offset, offset + 1),
-        )),
+        "[" => {
+          return Ok(Self::create_token(
+            Literal::OpenBracket,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
+        },
+        "]" => {
+          return Ok(Self::create_token(
+            Literal::CloseBracket,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
+        },
         "(" => {
-          Ok(Self::create_token(Literal::OpenParen, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::OpenParen,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
         ")" => {
-          Ok(Self::create_token(Literal::CloseParen, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::CloseParen,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
         ";" => {
-          Ok(Self::create_token(Literal::Semicolon, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::Semicolon,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
         "," => {
-          Ok(Self::create_token(Literal::Comma, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::Comma,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
         // "@" => self.handle_function(offset, legacy_pos),
         "=" => {
-          Ok(Self::create_token(Literal::Equal, legacy_pos, current_pos, (offset, offset + 1)))
+          return Ok(Self::create_token(
+            Literal::Equal,
+            legacy_pos,
+            current_pos,
+            (offset, offset + 1),
+          ));
         },
-        "-" => self.handle_number(offset, legacy_pos, true),
+        "-" => return self.handle_number(offset, legacy_pos, true),
         "#" => {
           self.handle_comment();
-          self.lex()
+          continue;
         },
-        "\"" => self.handle_quoted_string(offset, legacy_pos),
-        other if self.is_digital(other) => self.handle_number(offset, legacy_pos, false),
-        "v" => self.handle_void(offset, legacy_pos),
-        "t" => self.handle_true(offset, legacy_pos),
-        "f" => self.handle_false(offset, legacy_pos),
-        _ => self.handle_raw_string(offset, legacy_pos),
+        "\"" => return self.handle_quoted_string(offset, legacy_pos),
+        other if self.is_digital(other) => return self.handle_number(offset, legacy_pos, false),
+        "v" => return self.handle_void(offset, legacy_pos),
+        "t" => return self.handle_true(offset, legacy_pos),
+        "f" => return self.handle_false(offset, legacy_pos),
+        _ => return self.handle_raw_string(offset, legacy_pos),
       }
-    } else {
-      Ok(Self::create_token(Literal::End, self.pos, self.pos, (0, 0)))
     }
   }
 
@@ -185,6 +227,11 @@ impl<'lex> Lexer<'lex> {
           ));
         },
         "\\" => {
+          // The position of the backslash, used to underline `\x` precisely.
+          let escape_start = self.pos;
+          // The backslash itself also takes a column, otherwise every escape
+          // would shift the columns of the following tokens by one.
+          self.pos.add_column();
           if let Some(s) = self.peek() {
             if s == "n" {
               self.consume();
@@ -216,14 +263,16 @@ impl<'lex> Lexer<'lex> {
             } else {
               return Err(LexerError::UndefinedEscape {
                 span: Span::new(
-                  start,
-                  self.pos,
-                  (self.current_offset() - 1, self.current_offset()),
+                  escape_start,
+                  Position(escape_start.0, escape_start.1 + 2),
+                  (self.current_offset() - 1, self.current_offset() + 1),
                 ),
               });
             }
           } else {
-            return Err(LexerError::UnexpectedInterruption);
+            return Err(LexerError::UnexpectedInterruption {
+              span: Span::new(start, self.pos, (self.current_offset() - 1, self.current_offset())),
+            });
           }
         },
         _ => {
@@ -233,55 +282,56 @@ impl<'lex> Lexer<'lex> {
       }
     }
 
-    Err(LexerError::UnexpectedInterruption)
+    Err(LexerError::UnexpectedInterruption {
+      span: Span::new(start, self.pos, (start_offset, self.current_offset())),
+    })
   }
 
-  /// Skip a comment starting at `#` up to (but not including) the newline.
+  /// Skip a comment starting at `#` up to (but not including) the line break.
   ///
-  /// Comments are transparent to the parser: [Lexer::lex] re-lexes the next
-  /// token instead of emitting a `Comment` literal.
+  /// Both LF and CR terminate a comment, so a file using CRLF or bare CR line
+  /// endings never loses code to a comment. Comments are transparent to the
+  /// parser: [Lexer::lex] re-lexes the next token instead of emitting a
+  /// `Comment` literal.
   fn handle_comment(&mut self) {
     while let Some((s, _)) = self.advance() {
-      match s {
-        "\n" => {
-          self.map.back();
-          break;
-        },
-        _ => {
-          self.pos.add_column();
-          continue;
-        },
+      if s == "\n" || s == "\r" {
+        self.map.back();
+        break;
       }
+      self.pos.add_column();
     }
   }
 
   fn handle_number(
     &mut self, start_offset: usize, start: Position, neg: bool,
   ) -> Result<Token, LexerError> {
+    // The character that started this token (`-` or a digit) has already been
+    // consumed by `skipping_advance`, so a negative number has no digit yet.
+    let mut has_digit = !neg;
     while let Some((s, _)) = self.advance() {
       match s {
-        " " | "\r" | "\n" | "#" | ";" | "," | "]" | "}" | ")" | "=" => {
+        " " | "\t" | "\r" | "\n" | "#" | ";" | "," | "]" | "}" | ")" | "=" => {
           self.back();
           break;
         },
         other if other == "[" || other == "{" || other == "(" || other == "\"" => {
-          return Err(LexerError::UnexpectedLiteral {
-            literal: other.into(),
-            span: Span::new(start, self.pos, (self.current_offset() - 1, self.current_offset())),
-          });
+          return Err(self.unexpected_literal(other));
         },
         "." => {
-          if let Some(p) = self.peek() {
-            if self.is_digital(p) {
-              return self.handle_float_number(start_offset, start);
-            } else {
-              return self.handle_raw_string(start_offset, start);
-            }
+          // A fractional part needs digits on both sides of the dot, so `-.5`
+          // falls back to a raw string, just like `.5` and `-0.`.
+          if has_digit
+            && let Some(p) = self.peek()
+            && self.is_digital(p)
+          {
+            return self.handle_float_number(start_offset, start);
           } else {
             return self.handle_raw_string(start_offset, start);
           }
         },
         other if self.is_digital(other) => {
+          has_digit = true;
           self.pos.add_column();
           continue;
         },
@@ -291,25 +341,15 @@ impl<'lex> Lexer<'lex> {
       }
     }
 
-    if neg {
-      Ok(Self::create_token(
-        Literal::SignedIntegerNumber(
-          self.map.get_by_offset(start_offset, self.current_offset()).parse().unwrap(),
-        ),
-        start,
-        self.pos,
-        (start_offset, self.current_offset()),
-      ))
+    let offsets = (start_offset, self.current_offset());
+    let span = Span::new(start, self.pos, offsets);
+    let text = self.map.get_by_offset(offsets.0, offsets.1);
+    let literal = if neg {
+      Literal::SignedIntegerNumber(text.parse().map_err(|_| LexerError::InvalidNumber { span })?)
     } else {
-      Ok(Self::create_token(
-        Literal::UnsignedIntegerNumber(
-          self.map.get_by_offset(start_offset, self.current_offset()).parse().unwrap(),
-        ),
-        start,
-        self.pos,
-        (start_offset, self.current_offset()),
-      ))
-    }
+      Literal::UnsignedIntegerNumber(text.parse().map_err(|_| LexerError::InvalidNumber { span })?)
+    };
+    Ok(Self::create_token(literal, start, self.pos, offsets))
   }
 
   fn handle_float_number(
@@ -317,15 +357,12 @@ impl<'lex> Lexer<'lex> {
   ) -> Result<Token, LexerError> {
     while let Some((s, _)) = self.advance() {
       match s {
-        " " | "\r" | "\n" | "#" | ";" | "," | "]" | "}" | ")" | "=" => {
+        " " | "\t" | "\r" | "\n" | "#" | ";" | "," | "]" | "}" | ")" | "=" => {
           self.back();
           break;
         },
         other if other == "[" || other == "{" || other == "(" || other == "\"" => {
-          return Err(LexerError::UnexpectedLiteral {
-            literal: other.into(),
-            span: Span::new(start, self.pos, (self.current_offset() - 1, self.current_offset())),
-          });
+          return Err(self.unexpected_literal(other));
         },
         other if self.is_digital(other) => {
           self.pos.add_column();
@@ -337,14 +374,14 @@ impl<'lex> Lexer<'lex> {
       }
     }
 
-    Ok(Self::create_token(
-      Literal::FloatNumber(
-        self.map.get_by_offset(start_offset, self.current_offset()).parse().unwrap(),
-      ),
-      start,
-      self.pos,
-      (start_offset, self.current_offset()),
-    ))
+    let offsets = (start_offset, self.current_offset());
+    let span = Span::new(start, self.pos, offsets);
+    let value = self
+      .map
+      .get_by_offset(offsets.0, offsets.1)
+      .parse()
+      .map_err(|_| LexerError::InvalidNumber { span })?;
+    Ok(Self::create_token(Literal::FloatNumber(value), start, self.pos, offsets))
   }
 
   fn handle_raw_string(
@@ -352,15 +389,12 @@ impl<'lex> Lexer<'lex> {
   ) -> Result<Token, LexerError> {
     while let Some((s, _)) = self.advance() {
       match s {
-        " " | "\r" | "\n" | "#" | ";" | "," | "]" | "}" | ")" | "=" => {
+        " " | "\t" | "\r" | "\n" | "#" | ";" | "," | "]" | "}" | ")" | "=" => {
           self.back();
           break;
         },
         other if other == "[" || other == "{" || other == "(" || other == "\"" => {
-          return Err(LexerError::UnexpectedLiteral {
-            literal: other.into(),
-            span: Span::new(start, self.pos, (self.current_offset() - 1, self.current_offset())),
-          });
+          return Err(self.unexpected_literal(other));
         },
         _ => {
           self.pos.add_column();
@@ -521,6 +555,19 @@ impl<'lex> Lexer<'lex> {
   //   ))
   // }
 
+  /// Build an "unexpected literal" error that points at the character just
+  /// read instead of the whole token prefix.
+  fn unexpected_literal(&self, literal: &str) -> LexerError {
+    LexerError::UnexpectedLiteral {
+      literal: literal.into(),
+      span: Span::new(
+        self.pos,
+        Position(self.pos.0, self.pos.1 + 1),
+        (self.current_offset() - 1, self.current_offset()),
+      ),
+    }
+  }
+
   fn create_token(
     literal: Literal, start: Position, end: Position, offsets: (usize, usize),
   ) -> Token {
@@ -584,12 +631,14 @@ impl<'lex> Lexer<'lex> {
         self.pos.add_column();
         continue;
       } else if s == "\r" {
+        // A CRLF pair is one line break, while a lone CR is a line break too:
+        // a file using bare-CR line endings keeps working line numbers.
         if let Some(n) = self.peek()
           && n == "\n"
         {
-          self.pos.add_line_by(1);
           self.consume();
         }
+        self.pos.add_line_by(1);
         continue;
       } else if s == "\n" {
         self.pos.add_line_by(1);
@@ -618,14 +667,15 @@ impl<'lex> Lexer<'lex> {
   /// Check whether a keyword (`true`/`false`/`void`) is followed by a boundary.
   ///
   /// A keyword is only recognized when the next character terminates it: one of
-  /// the structural tokens ` ` `\r` `\n` `#` `;` `,` `]` `}` `)` `=`, or the end
-  /// of input. Anything else (e.g. a letter in `truefoo`) means the token is not
-  /// a keyword and falls back to a raw string.
+  /// the structural tokens ` ` `\t` `\r` `\n` `#` `;` `,` `]` `}` `)` `=`, or
+  /// the end of input. Anything else (e.g. a letter in `truefoo`) means the
+  /// token is not a keyword and falls back to a raw string.
   fn is_keyword_boundary(&self) -> bool {
     match self.peek() {
       None => true,
       Some(p) => {
         p == " "
+          || p == "\t"
           || p == "\r"
           || p == "\n"
           || p == "#"

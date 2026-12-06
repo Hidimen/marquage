@@ -1,4 +1,5 @@
 //! Convert a string to [Value](crate::data::Value).
+pub(crate) mod diagnostic;
 pub mod error;
 mod lexer;
 mod literal;

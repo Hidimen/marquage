@@ -6,15 +6,22 @@ use crate::{
   parse::{error::ParserError, lexer::Lexer, literal::Literal, span::Span},
 };
 
+/// How deep objects and arrays may be nested.
+///
+/// The parser is recursive, so this limit keeps a hostile or accidental deeply
+/// nested document from overflowing the stack.
+const MAX_NESTING_DEPTH: usize = 256;
+
 /// A parser parsing tokens from [Lexer].
 pub struct Parser<'parser> {
   lexer: Lexer<'parser>,
+  depth: usize,
 }
 
 impl<'parser> Parser<'parser> {
   /// Create a parser.
   pub fn new(lexer: Lexer<'parser>) -> Self {
-    Self { lexer }
+    Self { lexer, depth: 0 }
   }
 
   /// Parse token stream.
@@ -132,8 +139,18 @@ impl<'parser> Parser<'parser> {
       Literal::SignedIntegerNumber(n) => Ok(Value::SignedIntegerNumber(n)),
       Literal::UnsignedIntegerNumber(n) => Ok(Value::UnsignedIntegerNumber(n)),
       Literal::Void => Ok(Value::Void),
-      Literal::OpenBrace => Ok(self.parse_object(true)?),
-      Literal::OpenBracket => Ok(self.parse_array()?.0),
+      Literal::OpenBrace => {
+        self.enter(&span)?;
+        let object = self.parse_object(true)?;
+        self.depth -= 1;
+        Ok(object)
+      },
+      Literal::OpenBracket => {
+        self.enter(&span)?;
+        let array = self.parse_array()?.0;
+        self.depth -= 1;
+        Ok(array)
+      },
       other => Err(ParserError::ExpectValue(other, span)),
     }
   }
@@ -143,8 +160,12 @@ impl<'parser> Parser<'parser> {
     let (literal, span) = token.split();
     match literal {
       Literal::Boolean(b) if span.is_same_line(other) => Ok((Value::Boolean(b), true, span)),
-      Literal::FloatNumber(f) if span.is_same_line(other) => Ok((Value::FloatNumber(f), true, span)),
-      Literal::QuotedString(s) if span.is_same_line(other) => Ok((Value::QuotedString(s), true, span)),
+      Literal::FloatNumber(f) if span.is_same_line(other) => {
+        Ok((Value::FloatNumber(f), true, span))
+      },
+      Literal::QuotedString(s) if span.is_same_line(other) => {
+        Ok((Value::QuotedString(s), true, span))
+      },
       Literal::RawString(s) if span.is_same_line(other) => Ok((Value::RawString(s), true, span)),
       Literal::SignedIntegerNumber(n) if span.is_same_line(other) => {
         Ok((Value::SignedIntegerNumber(n), true, span))
@@ -153,13 +174,30 @@ impl<'parser> Parser<'parser> {
         Ok((Value::UnsignedIntegerNumber(n), true, span))
       },
       Literal::Void if span.is_same_line(other) => Ok((Value::Void, true, span)),
-      Literal::OpenBrace => Ok((self.parse_object(true)?, false, span)),
+      Literal::OpenBrace => {
+        self.enter(&span)?;
+        let object = self.parse_object(true)?;
+        self.depth -= 1;
+        Ok((object, false, span))
+      },
       Literal::OpenBracket => {
+        self.enter(&span)?;
         let res = self.parse_array()?;
+        self.depth -= 1;
         Ok((res.0, true, res.1))
       },
       other => Err(ParserError::ExpectValue(other, span)),
     }
+  }
+
+  /// Enter one nesting level, refusing documents nested deeper than
+  /// [MAX_NESTING_DEPTH].
+  fn enter(&mut self, span: &Span) -> Result<(), ParserError> {
+    if self.depth == MAX_NESTING_DEPTH {
+      return Err(ParserError::NestingTooDeep { limit: MAX_NESTING_DEPTH, span: *span });
+    }
+    self.depth += 1;
+    Ok(())
   }
 }
 
