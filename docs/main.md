@@ -66,6 +66,7 @@ Actually, there are two ways representing a string: raw string and quoted string
 ```marquage
 string = raw_string;
 string2 = "quoted_string";
+escaped = "quote \" slash \\ newline \n tab \t";
 ```
 #### void
 To create a null value, you can:

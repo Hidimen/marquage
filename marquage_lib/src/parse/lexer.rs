@@ -207,9 +207,8 @@ impl<'lex> Lexer<'lex> {
   fn handle_quoted_string(
     &mut self, start_offset: usize, start: Position,
   ) -> Result<Token, LexerError> {
-    let mut buffer: Vec<u8> = Vec::new();
-    let mut cache = start_offset + 1;
-    while let Some((s, offset)) = self.advance() {
+    let mut buffer = String::new();
+    while let Some((s, _)) = self.advance() {
       match s {
         "\r" | "\n" => {
           return Err(LexerError::UnexpectedNewline {
@@ -217,10 +216,9 @@ impl<'lex> Lexer<'lex> {
           });
         },
         "\"" => {
-          buffer.extend_from_slice(self.map.get_by_offset(cache, offset).as_bytes());
           self.pos.add_column();
           return Ok(Self::create_token(
-            Literal::QuotedString(String::from_utf8_lossy(&buffer).to_string()),
+            Literal::QuotedString(buffer),
             start,
             self.pos,
             (start_offset, self.current_offset()),
@@ -232,35 +230,18 @@ impl<'lex> Lexer<'lex> {
           // The backslash itself also takes a column, otherwise every escape
           // would shift the columns of the following tokens by one.
           self.pos.add_column();
-          if let Some(s) = self.peek() {
-            if s == "n" {
-              self.consume();
-              self.pos.add_column();
-              buffer.extend_from_slice(
-                self.map.get_by_offset(cache, self.current_offset() - 2).as_bytes(),
-              );
-              buffer.extend_from_slice(b"\n");
-              cache = self.current_offset();
-              continue;
-            } else if s == "r" {
-              self.consume();
-              self.pos.add_column();
-              buffer.extend_from_slice(
-                self.map.get_by_offset(cache, self.current_offset() - 2).as_bytes(),
-              );
-              buffer.extend_from_slice(b"\r");
-              cache = self.current_offset();
-              continue;
-            } else if s == "t" {
-              self.consume();
-              self.pos.add_column();
-              buffer.extend_from_slice(
-                self.map.get_by_offset(cache, self.current_offset() - 2).as_bytes(),
-              );
-              buffer.extend_from_slice(b"\t");
-              cache = self.current_offset();
-              continue;
-            } else {
+          let Some(escaped) = self.peek() else {
+            return Err(LexerError::UnexpectedInterruption {
+              span: Span::new(start, self.pos, (self.current_offset() - 1, self.current_offset())),
+            });
+          };
+          let decoded = match escaped {
+            "n" => "\n",
+            "r" => "\r",
+            "t" => "\t",
+            "\"" => "\"",
+            "\\" => "\\",
+            _ => {
               return Err(LexerError::UndefinedEscape {
                 span: Span::new(
                   escape_start,
@@ -268,16 +249,15 @@ impl<'lex> Lexer<'lex> {
                   (self.current_offset() - 1, self.current_offset() + 1),
                 ),
               });
-            }
-          } else {
-            return Err(LexerError::UnexpectedInterruption {
-              span: Span::new(start, self.pos, (self.current_offset() - 1, self.current_offset())),
-            });
-          }
+            },
+          };
+          self.consume();
+          self.pos.add_column();
+          buffer.push_str(decoded);
         },
         _ => {
           self.pos.add_column();
-          continue;
+          buffer.push_str(s);
         },
       }
     }

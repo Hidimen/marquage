@@ -142,7 +142,11 @@ impl Generator for PrettyGenerator {
       if self.config.newline_in_object() {
         self.write_space(self.config.indent() * layer);
       }
-      self.write_raw_string(key);
+      if is_bare_key(&key) {
+        self.write_raw_string(key);
+      } else {
+        self.write_quoted_string(key);
+      }
       self.write_space(self.config.equal_space());
       self.write_byte(b'=');
       self.write_space(self.config.equal_space());
@@ -213,7 +217,19 @@ impl Generator for PrettyGenerator {
   fn write_quoted_string(&mut self, v: String) {
     let mut bytes = Vec::with_capacity(v.len() + 2);
     bytes.push(b'"');
-    bytes.extend_from_slice(v.as_bytes());
+    for ch in v.chars() {
+      match ch {
+        '\\' => bytes.extend_from_slice(b"\\\\"),
+        '"' => bytes.extend_from_slice(b"\\\""),
+        '\n' => bytes.extend_from_slice(b"\\n"),
+        '\r' => bytes.extend_from_slice(b"\\r"),
+        '\t' => bytes.extend_from_slice(b"\\t"),
+        other => {
+          let mut buffer = [0_u8; 4];
+          bytes.extend_from_slice(other.encode_utf8(&mut buffer).as_bytes());
+        },
+      }
+    }
     bytes.push(b'"');
     self.write(&bytes);
   }
@@ -233,6 +249,22 @@ impl Generator for PrettyGenerator {
   fn write_void(&mut self) {
     self.write(b"void");
   }
+}
+
+/// Whether `key` can be written as a raw string without being re-lexed as a
+/// keyword, number, or another token.
+fn is_bare_key(key: &str) -> bool {
+  if matches!(key, "" | "void" | "true" | "false") {
+    return false;
+  }
+
+  let mut chars = key.chars();
+  let Some(first) = chars.next() else {
+    return false;
+  };
+
+  (first.is_ascii_alphabetic() || first == '_')
+    && chars.all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '_' | '-' | '.' | '/' | '@'))
 }
 
 /// A built-in compact generator.

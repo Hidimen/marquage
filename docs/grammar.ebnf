@@ -70,7 +70,7 @@ string          = raw-string | quoted-string ;
 
 quoted-string   = '"' , { string-char | escape } , '"' ;
 string-char     = ? any character except '"', '\', CR and LF ? ;
-escape          = '\' , ( "n" | "r" | "t" ) ;
+escape          = '\' , ( "n" | "r" | "t" | '"' | '\' ) ;
 
 raw-string      = raw-char , { raw-char } ;
 raw-char        = ? any character except SPACE, TAB, CR, LF, "#", ";", ",",
@@ -176,10 +176,9 @@ element         = value ;
 
 (* 3.5 Quoted strings
    A quoted string may not contain a raw CR or LF: a line break inside the
-   quotes is an error. The only escape sequences are \n, \r and \t; any other
-   backslash escape is an error, and so is an unterminated quoted string.
-   There is no way to escape a '"' or a '\', so a quoted string cannot contain
-   either of those characters. *)
+   quotes is an error. The only escape sequences are \n, \r, \t, \" and \\;
+   any other backslash escape is an error, and so is an unterminated quoted
+   string. *)
 
 (* 3.6 Keywords
    'void', 'true' and 'false' are keywords only when the character following
