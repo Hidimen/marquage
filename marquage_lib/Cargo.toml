@@ -2,7 +2,7 @@
 name = "marquage_lib"
 description = "Core of marquage"
 homepage.workspace = true
-version.workspace = true
+version = "0.1.2"
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
@@ -14,4 +14,4 @@ doc = false
 indexmap = { workspace = true }
 paste = "1.0.15"
 
-marquage_derive = { path = "../marquage_derive", version = "0.1.1" }
+marquage_derive = { path = "../marquage_derive", version = "0.1.2" }

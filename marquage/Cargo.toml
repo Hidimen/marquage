@@ -11,8 +11,8 @@ license.workspace = true
 proc-macro = false
 
 [dependencies]
-marquage_lib = { path = "../marquage_lib", version = "0.1.1" }
-marquage_derive = { path = "../marquage_derive", version = "0.1.1" }
+marquage_lib = { path = "../marquage_lib", version = "0.1.2" }
+marquage_derive = { path = "../marquage_derive", version = "0.1.2" }
 indexmap = { workspace = true }
 
 [features]
