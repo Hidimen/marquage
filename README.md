@@ -9,7 +9,7 @@ There already has many markup language, such as `JSON`, `YAML` and `TOML`. `Marq
 
 ## How to use
 ```rust
-use marquage_lib::{ from_str, Parse, Generate };
+use marquage::{ from_str, Parse, Generate };
 
 #[derive(Parse, Generate, Debug)]
 struct Person{

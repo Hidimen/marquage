@@ -18,34 +18,22 @@ fn capitalize(message: &str) -> String {
 #[derive(Debug)]
 pub enum LexerError {
   /// An unexpected literal detected.
-  UnexpectedLiteral {
-    literal: String,
-    span: Span,
-  },
+  UnexpectedLiteral { literal: String, span: Span },
   /// A number literal is malformed or does not fit its integer type.
-  InvalidNumber {
-    span: Span,
-  },
+  InvalidNumber { span: Span },
   /// Unexpected end.
-  UnexpectedInterruption {
-    span: Span,
-  },
+  UnexpectedInterruption { span: Span },
   /// Unexpected newline in a string.
-  UnexpectedNewline {
-    span: Span,
-  },
+  UnexpectedNewline { span: Span },
   /// Unknown escape.
-  UndefinedEscape {
-    span: Span,
-  },
-  InvalidFunctionName,
+  UndefinedEscape { span: Span },
 }
 
 impl LexerError {
   /// The problem, without position information.
   ///
   /// This is the text rendered after `error:` by
-  /// [`ParserError::report`](crate::parse::ParserError::report).
+  /// [`ParserError::report`](crate::parse::error::ParserError::report).
   pub fn message(&self) -> String {
     match self {
       Self::UnexpectedLiteral { literal, .. } => format!("unexpected literal {literal}"),
@@ -53,7 +41,6 @@ impl LexerError {
       Self::UnexpectedInterruption { .. } => "unexpected end of input".to_string(),
       Self::UnexpectedNewline { .. } => "unexpected newline".to_string(),
       Self::UndefinedEscape { .. } => "undefined escape".to_string(),
-      Self::InvalidFunctionName => "invalid function name".to_string(),
     }
   }
 
@@ -65,7 +52,6 @@ impl LexerError {
       Self::UnexpectedInterruption { .. } => "unexpected end of input",
       Self::UnexpectedNewline { .. } => "newline in a string",
       Self::UndefinedEscape { .. } => "undefined escape",
-      Self::InvalidFunctionName => "invalid function name",
     }
   }
 
@@ -77,7 +63,6 @@ impl LexerError {
       | Self::UnexpectedInterruption { span }
       | Self::UnexpectedNewline { span }
       | Self::UndefinedEscape { span } => Some(*span),
-      Self::InvalidFunctionName => None,
     }
   }
 }

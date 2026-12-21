@@ -1,4 +1,4 @@
-use marquage_lib::{Map, Parseable, data::Value, from_str};
+use marquage::{Map, Parseable, data::Value, from_str};
 
 fn object(src: &str) -> Map {
   from_str::<Value>(src).unwrap().as_object_ref().cloned().unwrap()

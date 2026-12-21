@@ -67,10 +67,10 @@ impl Error {
   ///
   /// # Example
   /// ```rust
-  /// use marquage_lib::from_str;
+  /// use marquage::from_str;
   ///
   /// let source = "age = ;";
-  /// match from_str::<marquage_lib::data::Value>(source) {
+  /// match from_str::<marquage::data::Value>(source) {
   ///   Ok(_) => unreachable!(),
   ///   Err(error) => print!("{}", error.report(source)),
   /// }

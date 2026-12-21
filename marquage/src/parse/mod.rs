@@ -5,7 +5,6 @@ mod lexer;
 mod literal;
 mod parser;
 pub(crate) mod position;
-pub(crate) mod source_map;
 mod span;
 mod token;
 

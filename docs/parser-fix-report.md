@@ -1,7 +1,7 @@
 # Marquage 语法解析器缺陷修复报告
 
 - 版本：0.1.1（工作区快照）
-- 范围：`marquage_lib` 的 lexer / parser / 错误类型，以及与解析相关的数据转换
+- 范围：`marquage` 的 lexer / parser / 错误类型，以及与解析相关的数据转换
 - 结论：**合法输入不会被误判**，但存在 2 类进程级崩溃（panic、栈溢出）、3 类词法不一致，以及若干诊断/附带缺陷。本次全部修复。
 
 ## 1. 问题清单
@@ -23,7 +23,7 @@
 
 ## 2. 证据（修复前实测）
 
-临时测试位于 `marquage_lib/tests/`，验证后已删除，未留在仓库。
+临时测试位于 `marquage/tests/`，验证后已删除，未留在仓库。
 
 1. **P1**：`catch_unwind` 捕获到 panic
    - `a = -;`、`a = - ;`
@@ -69,7 +69,7 @@
 
 ## 5. 验证结果
 
-验证方式：回归测试已固化在 `marquage_lib/tests/parser_robustness.rs`（10 个用例）和 `parse/position.rs` 的单元测试中，另跑全量构建、测试与 clippy。
+验证方式：回归测试已固化在 `marquage/tests/parser_robustness.rs`（10 个用例）和 `parse/position.rs` 的单元测试中，另跑全量构建、测试与 clippy。
 
 | 命令 | 结果 |
 |---|---|

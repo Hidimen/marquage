@@ -3,12 +3,12 @@
    Version: 0.1.1
    Notation: ISO/IEC 14977 EBNF
 
-   This file describes the syntax accepted by `marquage_lib`, and is derived
+   This file describes the syntax accepted by `marquage`, and is derived
    from the current implementation:
 
-     marquage_lib/src/parse/lexer.rs
-     marquage_lib/src/parse/parser.rs
-     marquage_lib/src/data/value.rs
+     marquage/src/parse/lexer.rs
+     marquage/src/parse/parser.rs
+     marquage/src/data/value.rs
 
    HOW TO READ THIS FILE
    ---------------------

@@ -2,7 +2,7 @@
 name = "marquage_derive"
 description = "Proc macro for marquage"
 homepage.workspace = true
-version = "0.1.2"
+version.workspace = true
 edition.workspace = true
 authors.workspace = true
 license.workspace = true

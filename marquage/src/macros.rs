@@ -2,7 +2,7 @@
 ///
 /// # Example
 /// ```rust
-/// # use marquage_lib::{marquage, data::Value, Map};
+/// # use marquage::{marquage, data::Value, Map};
 /// let val = Value::Object(Map::from([
 ///   ("hello".into(), Value::QuotedString("world".into()))
 /// ]));

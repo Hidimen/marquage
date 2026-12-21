@@ -1,11 +1,8 @@
-use marquage_lib::{
+use marquage::{
   Map,
   data::Value,
   from_str,
-  generate::{
-    Generator,
-    generators::{CompactGenerator, PrettyConfig, PrettyGenerator},
-  },
+  generate::{CompactGenerator, Generator, PrettyConfig, PrettyGenerator},
 };
 
 fn object(source: &str) -> Map {

@@ -7,44 +7,41 @@ use std::{
 
 use crate::{Generable, Parseable, data::Value, error::CastError};
 
-/// Representing map's data.
-#[derive(PartialEq, Clone)]
+/// An insertion-ordered map from keys to [`Value`]s.
+///
+/// This is a thin wrapper around [`indexmap::IndexMap`] that provides the
+/// operations the rest of the crate needs without exposing the dependency.
+#[derive(PartialEq, Clone, Default)]
 pub struct Map {
   inner: indexmap::IndexMap<String, Value>,
 }
 
 impl Map {
-  /// Create a new map.
+  /// Create an empty map.
   pub fn new() -> Self {
-    Self { inner: indexmap::IndexMap::new() }
+    Self::default()
   }
 
-  /// Create a map with capacity.
+  /// Create an empty map with room for at least `n` elements.
   ///
   /// # Panics
-  /// Panic if n is zero.
+  /// Panics if `n` is zero.
   pub fn with_capacity(n: usize) -> Self {
     assert!(n != 0, "n cannot be zero");
     Self { inner: indexmap::IndexMap::with_capacity(n) }
   }
 
-  /// Get the capacity of map.
-  ///
-  /// # Returns
-  /// A usize number indicating map's capacity.
+  /// Get the capacity of the map.
   pub fn capacity(&self) -> usize {
     self.inner.capacity()
   }
 
-  /// Get count of elements in map.
-  ///
-  /// # Returns
-  /// A usize number indicating count of elements. It might be less than capacity.
+  /// Get the number of entries in the map.
   pub fn len(&self) -> usize {
     self.inner.len()
   }
 
-  /// Check if map is empty.
+  /// Check if the map is empty.
   pub fn is_empty(&self) -> bool {
     self.inner.is_empty()
   }
@@ -54,54 +51,34 @@ impl Map {
     self.inner.clear();
   }
 
-  /// Shorten the map, keeping first `len` elements.
+  /// Shorten the map, keeping the first `len` elements.
   ///
-  /// **Note**: If `len` is greater than map's current length, it has no effect.
+  /// Has no effect if `len` is greater than the current length.
   pub fn truncate(&mut self, len: usize) {
     self.inner.truncate(len);
   }
 
-  /// Split the map at given index.
-  ///
-  /// # Returns
-  /// Two maps will be returned. One contains `[0, at)` elements,
-  /// while the other contains the remaining.
+  /// Split the map at `at`, returning the entries after it.
   ///
   /// # Panics
-  /// It will panic if `at` > `len`.
+  /// Panics if `at > len()`.
   pub fn split_off(&mut self, at: usize) -> Self {
     Self { inner: self.inner.split_off(at) }
   }
 
-  /// Insert a key-value pair.
-  ///
-  /// If key already exists, then it will be remained and value is changed to the new one,
-  /// the old one will be returned.
-  ///
-  /// # Returns
-  /// - `Some(v)` if key exists.
-  /// - `None` if key does not exist.
+  /// Insert a key-value pair, returning the old value if the key existed.
   pub fn insert(&mut self, key: String, value: Value) -> Option<Value> {
     self.inner.insert(key, value)
   }
 
-  /// Insert a key-value pair, getting the element's index.
+  /// Insert a key-value pair, also returning the index of the key.
   ///
-  /// If key already exists, then it will be remained and value is changed to the new one,
-  /// the old one will be returned.
-  ///
-  /// # Returns
-  /// - `(usize, Some(v))` if key exists.
-  /// - `(usize, None)` if key does not exist.
+  /// Returns `(index, Some(old))` if the key existed, `(index, None)` otherwise.
   pub fn insert_index(&mut self, key: String, value: Value) -> (usize, Option<Value>) {
     self.inner.insert_full(key, value)
   }
 
-  /// Get entry by key.
-  ///
-  /// # Returns
-  /// If entry exists, `Some(&v)` will be returned.
-  /// If does not exist, `None` will be returned.
+  /// Get the value for `key`.
   pub fn get<K>(&self, key: &K) -> Option<&Value>
   where
     String: Borrow<K>,
@@ -110,11 +87,7 @@ impl Map {
     self.inner.get(key)
   }
 
-  /// Get mutable entry by key.
-  ///
-  /// # Returns
-  /// If entry exists, `Some(&mut v)` will be returned.
-  /// If does not exist, `None` will be returned.
+  /// Get a mutable reference to the value for `key`.
   pub fn get_mut<K>(&mut self, key: &K) -> Option<&mut Value>
   where
     String: Borrow<K>,
@@ -123,11 +96,7 @@ impl Map {
     self.inner.get_mut(key)
   }
 
-  /// Swap and remove an entry by key.
-  ///
-  /// # Returns
-  /// If entry exists, `Some(v)` will be returned.
-  /// If does not exist, `None` will be returned.
+  /// Remove `key`, swapping the last entry into its slot.
   pub fn swap_remove<K>(&mut self, key: &K) -> Option<Value>
   where
     String: Borrow<K>,
@@ -156,12 +125,6 @@ impl Generable for Map {
   }
 }
 
-impl Default for Map {
-  fn default() -> Self {
-    Self { inner: indexmap::IndexMap::new() }
-  }
-}
-
 impl<K> Index<&K> for Map
 where
   String: Borrow<K>,
@@ -184,6 +147,7 @@ where
   }
 }
 
+/// Iterator over shared references to a map's entries.
 pub struct Iter<'a> {
   inner: indexmap::map::Iter<'a, String, Value>,
 }
@@ -196,6 +160,7 @@ impl<'a> Iterator for Iter<'a> {
   }
 }
 
+/// Iterator over mutable references to a map's entries.
 pub struct IterMut<'a> {
   inner: indexmap::map::IterMut<'a, String, Value>,
 }
@@ -208,6 +173,7 @@ impl<'a> Iterator for IterMut<'a> {
   }
 }
 
+/// Owning iterator over a map's entries.
 pub struct IntoIter {
   inner: indexmap::map::IntoIter<String, Value>,
 }

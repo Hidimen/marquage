@@ -1,4 +1,4 @@
-use marquage_lib::{data::Value, from_str};
+use marquage::{data::Value, from_str};
 
 /// `Error::report` is the public entry point: it renders the message, the
 /// position and the offending line with a caret.
@@ -72,7 +72,7 @@ fn report_without_span_is_one_line() {
 /// `ParserError::report` is usable without going through `Error`.
 #[test]
 fn parser_error_reports_directly() {
-  use marquage_lib::parse::{Lexer, Parser};
+  use marquage::parse::{Lexer, Parser};
 
   let source = "a = ;";
   let err = Parser::new(Lexer::new(source)).parse().unwrap_err();
