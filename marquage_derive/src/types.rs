@@ -65,3 +65,15 @@ fn option_payload(ty: &Type) -> &Type {
 pub fn is_vec_field(ty: &Type) -> bool {
   is_vec(option_payload(ty))
 }
+
+/// Check if a type is `Map`.
+///
+/// Only the last path segment is matched, so `marquage::Map` is recognized.
+pub fn is_map(ty: &Type) -> bool {
+  match ty {
+    Type::Path(path) if path.qself.is_none() => {
+      path.path.segments.last().is_some_and(|seg| seg.ident == "Map")
+    },
+    _ => false,
+  }
+}

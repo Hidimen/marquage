@@ -154,6 +154,53 @@ pub fn get_default(attributes: &[Attribute], ty: &Type) -> Result<Option<Expr>, 
   Ok(res)
 }
 
+pub fn is_rest(attributes: &[Attribute]) -> Result<bool, Error> {
+  let mut rest = false;
+  each_marquage_meta(attributes, |meta| {
+    if let Meta::Path(path) = meta
+      && path.is_ident("rest")
+    {
+      rest = true;
+    }
+    Ok(())
+  })?;
+
+  Ok(rest)
+}
+
+/// Validate `#[marquage(rest)]` fields of a named-field container and return
+/// the index of the rest field, if any.
+///
+/// The rest field must be unique, be the last field, have type [`Map`], and
+/// cannot be combined with `skip` or a default.
+pub fn rest_field_index(
+  fields: &syn::punctuated::Punctuated<syn::Field, Token![,]>,
+) -> Result<Option<usize>, Error> {
+  let mut rest_index = None;
+  for (index, field) in fields.iter().enumerate() {
+    if !is_rest(&field.attrs)? {
+      continue;
+    }
+    if rest_index.is_some() {
+      return Err(Error::new_spanned(field, "only one `rest` field is allowed"));
+    }
+    if index + 1 != fields.len() {
+      return Err(Error::new_spanned(field, "the `rest` field must be the last field"));
+    }
+    if !crate::types::is_map(&field.ty) {
+      return Err(Error::new_spanned(&field.ty, "the `rest` field must have type `Map`"));
+    }
+    if is_skip(&field.attrs)? {
+      return Err(Error::new_spanned(field, "the `rest` field cannot be skipped"));
+    }
+    if get_default(&field.attrs, &field.ty)?.is_some() {
+      return Err(Error::new_spanned(field, "the `rest` field cannot have a default"));
+    }
+    rest_index = Some(index);
+  }
+  Ok(rest_index)
+}
+
 pub fn is_skip(attributes: &[Attribute]) -> Result<bool, Error> {
   let mut skip = false;
   each_marquage_meta(attributes, |meta| {

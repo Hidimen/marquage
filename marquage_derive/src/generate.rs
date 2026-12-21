@@ -64,14 +64,33 @@ fn struct_body(
   fields: &syn::punctuated::Punctuated<syn::Field, syn::Token![,]>,
   rename_all: Option<convert_case::Case<'static>>, by_ref: bool,
 ) -> syn::Result<TokenStream2> {
+  let rest_index = attrs::rest_field_index(fields)?;
   let mut insertions = Vec::new();
-  for field in fields {
+  let mut rest = None;
+  for (index, field) in fields.iter().enumerate() {
+    let ident = field.ident.as_ref().expect("named field");
+    let field_span = field.span();
+    if rest_index == Some(index) {
+      let value = if by_ref {
+        quote_spanned! { field_span => ::marquage::Generable::generate_ref(&self.#ident) }
+      } else {
+        quote_spanned! { field_span => ::marquage::Generable::generate(self.#ident) }
+      };
+      rest = Some(
+        quote_spanned! { field_span => if let ::marquage::data::Value::Object(rest) = #value {
+          for (key, value) in rest {
+            if map.get(&key).is_none() {
+              map.insert(key, value);
+            }
+          }
+        }},
+      );
+      continue;
+    }
     if attrs::is_skip(&field.attrs)? {
       continue;
     }
-    let ident = field.ident.as_ref().expect("named field");
     let rename = attrs::get_rename_with(&field.attrs, &ident.to_string(), rename_all)?;
-    let field_span = field.span();
     insertions.push(if by_ref {
       quote_spanned! { field_span =>
         map.insert(#rename.to_string(), ::marquage::Generable::generate_ref(&self.#ident));
@@ -87,6 +106,7 @@ fn struct_body(
     ::marquage::data::Value::Object({
       let mut map = ::marquage::Map::new();
       #(#insertions)*
+      #rest
       map
     })
   })
@@ -139,15 +159,29 @@ fn enum_arms(
         }
       },
       Fields::Named(fields) => {
+        let rest_index = attrs::rest_field_index(&fields.named)?;
         let mut bound = Vec::new();
         let mut insertions = Vec::new();
-        for field in &fields.named {
+        let mut rest = None;
+        for (index, field) in fields.named.iter().enumerate() {
+          let ident = field.ident.as_ref().expect("named field");
+          bound.push(ident.clone());
+          if rest_index == Some(index) {
+            rest = Some(
+              quote_spanned! { field.span() => if let ::marquage::data::Value::Object(rest) = ::marquage::Generable::#method(#ident) {
+                for (key, value) in rest {
+                  if map.get(&key).is_none() {
+                    map.insert(key, value);
+                  }
+                }
+              }},
+            );
+            continue;
+          }
           if attrs::is_skip(&field.attrs)? {
             continue;
           }
-          let ident = field.ident.as_ref().expect("named field");
           let rename = attrs::get_rename(&field.attrs, ident.to_string())?;
-          bound.push(ident.clone());
           insertions.push(quote_spanned! { field.span() =>
             map.insert(#rename.to_string(), ::marquage::Generable::#method(#ident));
           });
@@ -156,6 +190,7 @@ fn enum_arms(
           Self::#variant_name { #(#bound,)* .. } => ::marquage::data::Value::Object({
             let mut map = ::marquage::Map::new();
             #(#insertions)*
+            #rest
             map
           }),
         }

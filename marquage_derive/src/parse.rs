@@ -51,14 +51,19 @@ fn expand_struct(
     return Err(Error::new_spanned(fields, "Parseable trait is applicable only to named field"));
   };
 
+  let rest_index = attrs::rest_field_index(&fields.named)?;
   let field_inits = fields
     .named
     .iter()
-    .map(|field| {
+    .enumerate()
+    .map(|(index, field)| {
       let ident = field.ident.as_ref().expect("named field");
+      let field_span = field.span();
+      if rest_index == Some(index) {
+        return Ok(quote_spanned! { field_span => #ident: map });
+      }
       let rename = attrs::get_rename_with(&field.attrs, &ident.to_string(), rename_all)?;
       let expr = field_parse_expr(field, &rename)?;
-      let field_span = field.span();
       Ok(quote_spanned! { field_span => #ident: #expr })
     })
     .collect::<syn::Result<Vec<_>>>()?;
@@ -130,14 +135,20 @@ fn expand_enum(
         });
       },
       Fields::Named(fields) => {
+        let rest_index = attrs::rest_field_index(&fields.named)?;
         let field_inits = fields
           .named
           .iter()
-          .map(|field| {
+          .enumerate()
+          .map(|(index, field)| {
             let ident = field.ident.as_ref().expect("named field");
-            let rename = attrs::get_rename(&field.attrs, ident.to_string())?;
+            let field_span = field.span();
+            if rest_index == Some(index) {
+              return Ok(quote_spanned! { field_span => #ident: map });
+            }
+            let rename = attrs::get_rename_with(&field.attrs, &ident.to_string(), rename_all)?;
             let expr = field_parse_expr(field, &rename)?;
-            Ok(quote_spanned! { field.span() => #ident: #expr })
+            Ok(quote_spanned! { field_span => #ident: #expr })
           })
           .collect::<syn::Result<Vec<_>>>()?;
         named_arms.push(quote_spanned! { variant_span =>
