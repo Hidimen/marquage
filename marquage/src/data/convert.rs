@@ -1,5 +1,7 @@
 //! Conversions between Rust types and [`Value`].
 
+use std::path::{Path, PathBuf};
+
 use crate::error::CastError;
 
 use super::{Generable, Map, Parseable, Value};
@@ -60,6 +62,15 @@ impl Parseable for String {
   }
 }
 
+impl Parseable for PathBuf {
+  fn parse(v: Value) -> Result<Self, CastError> {
+    match v {
+      Value::RawString(s) | Value::QuotedString(s) => Ok(PathBuf::from(s)),
+      _ => Err(CastError::IncompatibleType),
+    }
+  }
+}
+
 impl Parseable for f32 {
   fn parse(v: Value) -> Result<Self, CastError> {
     match v {
@@ -88,6 +99,15 @@ impl Parseable for Box<str> {
   fn parse(v: Value) -> Result<Self, CastError> {
     match v {
       Value::RawString(s) | Value::QuotedString(s) => Ok(s.into_boxed_str()),
+      _ => Err(CastError::IncompatibleType),
+    }
+  }
+}
+
+impl Parseable for Box<Path> {
+  fn parse(v: Value) -> Result<Self, CastError> {
+    match v {
+      Value::RawString(s) | Value::QuotedString(s) => Ok(PathBuf::from(s).into_boxed_path()),
       _ => Err(CastError::IncompatibleType),
     }
   }
@@ -229,6 +249,16 @@ impl Generable for String {
   }
 }
 
+impl Generable for PathBuf {
+  fn generate(self) -> Value {
+    Value::QuotedString(self.to_string_lossy().into_owned())
+  }
+
+  fn generate_ref(&self) -> Value {
+    Value::QuotedString(self.to_string_lossy().into_owned())
+  }
+}
+
 impl Generable for &str {
   fn generate(self) -> Value {
     Value::QuotedString(self.to_string())
@@ -236,6 +266,16 @@ impl Generable for &str {
 
   fn generate_ref(&self) -> Value {
     Value::QuotedString(self.to_string())
+  }
+}
+
+impl Generable for &Path {
+  fn generate(self) -> Value {
+    Value::QuotedString(self.to_string_lossy().into_owned())
+  }
+
+  fn generate_ref(&self) -> Value {
+    Value::QuotedString(self.to_string_lossy().into_owned())
   }
 }
 
