@@ -118,6 +118,48 @@ element         = value ;
 
 
 (* ===========================================================================
+   2.5 BUILT-IN FUNCTION CALLS (preprocessing)
+   =========================================================================== *)
+
+(* Built-in function calls are expanded on the source text BEFORE lexing and
+   parsing. A call is replaced by the text returned by the built-in function;
+   the expanded text then participates in normal parsing. This means a call may
+   appear wherever its expansion is syntactically valid (top level, inside an
+   object body, inside an array, ...).
+
+     builtin-call  = "@" , function-name , [ whitespace ] , "(" ,
+                     [ argument , { "," , argument } ] , ")" ;
+     function-name = ( letter | "_" ) , { letter | "_" | digit } ;
+     argument      = quoted-string | raw-string ;
+
+   Recognition rules:
+
+   B1  A call is recognized only at a token boundary (start of input,
+       whitespace, or one of '{', '[', '(', ',', ';', '=') and only when
+       '@' is immediately followed by a function name and then '(' (spaces
+       and line breaks are allowed between the name and '(').
+   B2  Calls are NOT recognized inside comments or quoted strings: their text
+       is copied verbatim. A bare '@name' with no following '(' is not a call
+       and remains an ordinary raw string.
+   B3  Arguments may be quoted strings (with the usual escapes, section 3.5)
+       or raw strings. Commas separate arguments.
+
+   Built-in functions:
+
+     @include("PATH")
+       Reads the file at PATH as UTF-8 and replaces the call text with that
+       file's contents. The contents are then parsed in place. Relative paths
+       are resolved against the directory of the file containing the call
+       (the working directory when parsing a string with `from_str`). An
+       absolute path is used as-is. Included files may themselves use
+       @include; cycles and nesting deeper than 128 levels are reported as
+       errors.
+
+   Unknown function names, malformed arguments, unreadable files and include
+   cycles produce a built-in error with the call site as its span. *)
+
+
+(* ===========================================================================
    3. LEXICAL DISAMBIGUATION (maximal munch)
    =========================================================================== *)
 
@@ -138,6 +180,9 @@ element         = value ;
      'v'                                  -> try keyword 'void' (3.6)
      't'                                  -> try keyword 'true' (3.6)
      'f'                                  -> try keyword 'false' (3.6)
+     '@'                                  -> expanded first if it starts a
+                                             built-in call (2.5); otherwise
+                                             a raw string (3.7)
      anything else                        -> a raw string (3.7) *)
 
 (* 3.3 End of input
@@ -189,13 +234,14 @@ element         = value ;
 (* 3.7 Raw strings
    A raw string is scanned up to the first token boundary. It may start with
    any character that does not begin another token (3.2), e.g. 'foo-bar',
-   '@name', '+1', '.5', 'a/b'. A raw string always occupies exactly one line. *)
+   'a/b', '+1', '.5'. '@name' is still a raw string because it is not
+   followed by '('. A raw string always occupies exactly one line. *)
 
 (* 3.8 Reserved punctuation
    '(' and ')' are recognized by the lexer but are accepted by no production
-   of section 2, so they are reserved: they always cause a parser error
-   ("expect a key" / "expect a value"). '@' is an ordinary raw-string
-   character; function-call syntax is not part of the language. *)
+   of section 2, so they remain reserved: outside a built-in call (2.5)
+   they cause a parser error ("expect a key" / "expect a value"). '@' is a
+   raw-string character except when it begins a built-in call (2.5). *)
 
 (* 3.9 Tabs
    A TAB is a token boundary and behaves exactly like a space: it separates
@@ -356,6 +402,6 @@ element         = value ;
    a = -.5;              -- raw string "-.5"
    a = +1;               -- raw string "+1"
    a = truefoo;          -- raw string, not the boolean 'true'
-   a = @name;            -- raw string, '@' has no special meaning
+   a = @name;            -- raw string, not a built-in call (no '(')
    a = foo-bar;          -- raw string, '-' inside a word is ordinary
 *)

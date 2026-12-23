@@ -3,7 +3,7 @@ members = ["marquage", "marquage_derive"]
 resolver = "3"
 
 [workspace.package]
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 homepage = "https://github.com/Hidimen/marquage"
 authors = ["Tyan Mao"]
@@ -11,4 +11,4 @@ license = "GPL-3.0-or-later"
 
 [workspace.dependencies]
 indexmap = "2.7.1"
-marquage_derive = { path = "marquage_derive", version = "0.1.4" }
+marquage_derive = { path = "marquage_derive", version = "0.1.5" }

@@ -32,7 +32,7 @@ impl LexerError {
 }
 
 /// Render one diagnostic.
-fn render(source: &str, span: Option<Span>, message: &str, label: &str) -> String {
+pub(crate) fn render(source: &str, span: Option<Span>, message: &str, label: &str) -> String {
   let Some(span) = span else {
     return format!("error: {message}\n");
   };

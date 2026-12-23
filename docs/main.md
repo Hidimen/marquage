@@ -90,6 +90,30 @@ array = ["hello", "world", {
 }];
 ```
 
+#### Built-in functions
+All built-in function calls start with `@`. Built-in calls are expanded on the
+source text before parsing, so the result participates in normal parsing.
+
+Currently the only built-in is `@include("PATH")`. It copies the content of the
+specified file directly into the current file:
+```marquage
+@include("common.mq")
+
+server = {
+  @include("server-config.mq")
+}
+```
+- Relative paths are resolved against the directory of the file containing the
+  call (for `from_str`, against the current working directory). Absolute paths
+  are used as-is.
+- Included files may contain `@include` calls themselves. Cycles and nesting
+  deeper than 128 levels are errors.
+- Calls inside comments and quoted strings are not expanded. A bare `@name`
+  without `(` is still an ordinary raw string.
+- Arguments may be quoted strings or raw strings; multiple arguments are comma
+  separated. Unknown functions, malformed calls and unreadable files are
+  reported as errors at the call site.
+
 #### Repeated keys
 A key is allowed to be defined more than once. All of its values are collected into an array:
 ```marquage

@@ -1,7 +1,7 @@
 //! Library error.
 use std::{fmt::Display, io};
 
-use crate::parse::error::ParserError;
+use crate::{builtin::BuiltinError, parse::error::ParserError};
 
 /// Type casting error.
 ///
@@ -31,6 +31,8 @@ pub enum Error {
   Cast(CastError),
   /// Representing [ParserError].
   Parse(ParserError),
+  /// Representing [BuiltinError].
+  Builtin(BuiltinError),
   /// A [u8] slice is an invalid UTF-8 string.
   InvalidSlice,
   /// Representing [std::io::Error].
@@ -42,6 +44,7 @@ impl Display for Error {
     match self {
       Self::Cast(c) => write!(f, "{c}"),
       Self::Parse(p) => write!(f, "{p}"),
+      Self::Builtin(b) => write!(f, "{b}"),
       Self::InvalidSlice => write!(f, "Slice is not a valid UTF-8 dataset"),
       Self::IOError(e) => write!(f, "{e}"),
     }
@@ -78,6 +81,7 @@ impl Error {
   pub fn report(&self, source: &str) -> String {
     match self {
       Self::Parse(error) => error.report(source),
+      Self::Builtin(error) => error.report(source),
       other => format!("error: {other}\n"),
     }
   }
@@ -92,6 +96,12 @@ impl From<CastError> for Error {
 impl From<ParserError> for Error {
   fn from(value: ParserError) -> Self {
     Self::Parse(value)
+  }
+}
+
+impl From<BuiltinError> for Error {
+  fn from(value: BuiltinError) -> Self {
+    Self::Builtin(value)
   }
 }
 
